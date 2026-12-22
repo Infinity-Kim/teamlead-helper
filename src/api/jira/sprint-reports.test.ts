@@ -40,7 +40,6 @@ const stale = new Map<number, SprintReportDetail>([
       completedPoints: 1,
       completedInitialPoints: 1,
       notCompletedPoints: 0,
-      allPoints: 1,
       completedIssues: [
         {
           key: 'ELCAS-1',

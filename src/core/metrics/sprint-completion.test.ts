@@ -35,6 +35,16 @@ describe('sprintCompletion', () => {
     expect(sprintCompletion(s)).toMatchObject({ startPoints: 8, finalPoints: 5 });
   });
 
+  it('задача вне рамок спринта во «взяли» не входит, как в Velocity Chart (кейс ELCAS-14133)', () => {
+    // Отменена за 33 минуты до старта ELCAS-26.11.2: у Jira взято 89, было 91.
+    const s = sprint({
+      sprintId: 1,
+      completedIssues: [issue('A', 89)],
+      completedInAnotherSprintIssues: [issue('ELCAS-14133', 0, [], 2)],
+    });
+    expect(sprintCompletion(s).startPoints).toBe(89);
+  });
+
   it('задача в двух массивах считается один раз', () => {
     const s = sprint({
       sprintId: 1,

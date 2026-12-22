@@ -38,7 +38,6 @@ function report(p: Partial<SprintReportDetail>): SprintReportDetail {
     completedPoints: 0,
     completedInitialPoints: 0,
     notCompletedPoints: 0,
-    allPoints: 0,
     completedIssues: [],
     notCompletedIssues: [],
     puntedIssues: [],

@@ -66,6 +66,11 @@ export interface RuleResult {
   /** База сравнения для velocity-drop (медиана предыдущих спринтов), SP. */
   baseline?: number;
   evidence?: RuleEvidence;
+  /**
+   * Снижение оценок взятых задач — только для reestimate. Справочно: в `value` и `status`
+   * не входит, `share` — доля от той же базы.
+   */
+  decrease?: RuleEvidence & { share: number };
 }
 
 /** Пороги в ДОЛЯХ (0.1 = 10%), чтобы правила не пересчитывали проценты каждый раз. */
@@ -299,14 +304,20 @@ export function ruleCarryover(sprint: SprintReportDetail, t: HealthThresholds): 
   };
 }
 
+/** Задача может встретиться в двух списках отчёта — считаем её один раз, как в sprintCompletion. */
+function uniqueByKey(issues: readonly SprintReportIssue[]): SprintReportIssue[] {
+  const seen = new Set<string>();
+  return issues.filter((i) => !seen.has(i.key) && seen.add(i.key));
+}
+
 /** Задачи спринта во всех четырёх массивах — добавленная задача может оказаться в любом. */
 function allIssues(sprint: SprintReportDetail): SprintReportIssue[] {
-  return [
+  return uniqueByKey([
     ...sprint.completedIssues,
     ...sprint.notCompletedIssues,
     ...sprint.puntedIssues,
     ...sprint.completedInAnotherSprintIssues,
-  ];
+  ]);
 }
 
 /**
@@ -320,13 +331,27 @@ function allIssues(sprint: SprintReportDetail): SprintReportIssue[] {
  *
  * Задачи с initial=null (не оценённые на старте) отсеиваются автоматически — считать их
  * переоценкой нельзя, базы для сравнения нет.
+ *
+ * СНИЖЕНИЕ — ОТДЕЛЬНО (решение 2026-12-22). Процент и цвет даёт только рост: он добавляет
+ * спринту работы, снижение — нет. Вычитать снижение нельзя: одна задача спрятала бы рост другой.
+ * Поэтому оно лежит в `decrease`, и UI показывает его рядом.
+ *
+ * Задачи «вне рамок спринта» не участвуют: к старту они уже закрыты или отменены, и обнуление
+ * оценки у отменённой задачи (ELCAS-14133: 2 → 0) — не переоценка.
  */
 export function ruleReestimate(sprint: SprintReportDetail, t: HealthThresholds): RuleResult {
   let growth = 0;
+  let reduction = 0;
   let base = 0;
   const grown: EvidenceIssue[] = [];
+  const reduced: EvidenceIssue[] = [];
 
-  for (const issue of allIssues(sprint)) {
+  const taken = uniqueByKey([
+    ...sprint.completedIssues,
+    ...sprint.notCompletedIssues,
+    ...sprint.puntedIssues,
+  ]);
+  for (const issue of taken) {
     if (sprint.addedIssueKeys.has(issue.key)) continue; // добавлена после старта → правило 4
     if (issue.initialPoints === null) continue; // не было оценки на старте → база отсутствует
     const from = points(issue.initialPoints);
@@ -336,6 +361,9 @@ export function ruleReestimate(sprint: SprintReportDetail, t: HealthThresholds):
       growth += to - from;
       // from/to нужны UI: «было 3 → стало 8» читается, а «+5» требует догадки.
       grown.push({ key: issue.key, points: +(to - from).toFixed(1), from, to });
+    } else if (to < from) {
+      reduction += from - to;
+      reduced.push({ key: issue.key, points: +(from - to).toFixed(1), from, to });
     }
   }
 
@@ -356,6 +384,12 @@ export function ruleReestimate(sprint: SprintReportDetail, t: HealthThresholds):
     threshold: t.reestimate,
     critThreshold: t.reestimateCrit,
     evidence: { issueKeys: grown.map((g) => g.key), points: +growth.toFixed(1), issues: grown },
+    decrease: {
+      share: round3(reduction / base),
+      points: +reduction.toFixed(1),
+      issueKeys: reduced.map((r) => r.key),
+      issues: reduced,
+    },
   };
 }
 
@@ -366,7 +400,9 @@ export function ruleReestimate(sprint: SprintReportDetail, t: HealthThresholds):
  * требующие разных действий (плохая декомпозиция vs слабая защита спринта от внешних запросов).
  * Слитая метрика скрывает, какой именно разговор нужно вести с командой.
  *
- * Знаменатель = весь объём минус добавленное, то есть то, с чем спринт стартовал.
+ * Знаменатель — «взяли» со страницы спринтов (sprintCompletion), как у правила выброса.
+ * Из allIssuesEstimateSum объём на старте не выводить: Jira кладёт туда добавленные задачи
+ * ДВАЖДЫ (замер 2026-12-22: 14 спринтов ELCAS из 14), и доля получалась заниженной.
  */
 export function ruleScopeAdded(sprint: SprintReportDetail, t: HealthThresholds): RuleResult {
   if (!sprint.hasAddedData) {
@@ -381,7 +417,7 @@ export function ruleScopeAdded(sprint: SprintReportDetail, t: HealthThresholds):
 
   const added = allIssues(sprint).filter((i) => sprint.addedIssueKeys.has(i.key));
   const addedPoints = added.reduce((s, i) => s + points(i.points), 0);
-  const atStart = sprint.allPoints - addedPoints;
+  const atStart = sprintCompletion(sprint).startPoints;
 
   if (atStart <= 0) {
     return {

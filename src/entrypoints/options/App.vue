@@ -163,7 +163,7 @@ const HEALTH_FIELDS: Array<{
     warnKey: 'reestimatePct',
     critKey: 'reestimateCritPct',
     label: 'Переоценка взятых задач',
-    hint: 'Оценки задач со старта выросли: взяли 100 SP, задача 5 стала 8 - 3%.',
+    hint: 'Оценки задач со старта выросли: взяли 100 SP, задача 5 стала 8 - 3%. Снижение на цвет не влияет.',
     unit: '%',
   },
   {

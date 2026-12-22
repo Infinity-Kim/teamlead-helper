@@ -40,7 +40,6 @@ export function sprint(
     name: over.name ?? `S-${over.sprintId}`,
     state: 'CLOSED',
     completedInitialPoints: over.completedInitialPoints ?? completedPoints,
-    allPoints: over.allPoints ?? completedPoints + notCompletedPoints,
     puntedIssues: [],
     completedInAnotherSprintIssues: [],
     addedIssueKeys: new Set<string>(),

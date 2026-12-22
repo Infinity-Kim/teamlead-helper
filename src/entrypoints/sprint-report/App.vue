@@ -56,12 +56,14 @@ import {
   type DivisionQuarter,
   type CompletionRates,
   type HealthThresholds,
+  type EvidenceIssue,
   type RuleId,
   type RuleResult,
 } from '@/core/metrics';
 import { BUCKET_COLORS } from '@/components/ads-tokens';
 import HealthChips from '@/components/HealthChips.vue';
 import PlanExplain from '@/components/PlanExplain.vue';
+import { formatShare } from '@/components/format-share';
 import { levelStyle, type HealthLevel } from '@/components/health-tone';
 
 /** Окно для average velocity. */
@@ -576,12 +578,28 @@ function onRuleClick(sid: number, rule: RuleId) {
   // Раскрытие спринта не трогаем (issue #25): задачи правила показываются отдельным блоком.
 }
 
+/** Группа задач под плашкой правила: у переоценки их 2 - «выросли» и «снизились». */
+interface EvidenceGroup {
+  title: string;
+  points: number;
+  share: number | null;
+  issues: EvidenceIssue[];
+}
+
 /** Подтверждающие данные активного правила спринта (какие задачи дали число). */
 function activeEvidence(sid: number) {
   const rule = ruleFilter.value.get(sid);
-  if (!rule) return null;
-  const res = healthOf(sid).find((r) => r.rule === rule);
-  return res?.evidence?.issues.length ? { rule, result: res, ...res.evidence } : null;
+  const result = rule && healthOf(sid).find((r) => r.rule === rule);
+  if (!rule || !result) return null;
+  const groups: EvidenceGroup[] = [];
+  const { evidence, decrease } = result;
+  if (evidence?.issues.length) {
+    groups.push({ title: RULE_LABEL[rule], share: result.value, ...evidence });
+  }
+  if (decrease?.issues.length) {
+    groups.push({ title: 'Снизились оценки после старта', ...decrease });
+  }
+  return groups.length ? { rule, result, groups } : null;
 }
 
 /** Уровень правила для подсветки блока задач (правило без оценки сюда не попадает). */
@@ -589,18 +607,11 @@ function evidenceLevel(r: RuleResult): HealthLevel {
   return r.status === 'crit' || r.status === 'warn' ? r.status : 'ok';
 }
 
-/** Значение правила в процентах для подписи раскрытого списка; пороги - в настройках. */
-function evidencePct(r: RuleResult): string {
-  return `${Math.round(Math.abs(r.value ?? 0) * 100)}%`;
-}
-
 /**
  * Задачи выбранного правила КАК КАРТОЧКИ: с заголовком, типом, статусом и вкладом в метрику.
  * Ищем во всех массивах спринта — punted/added задачи не лежат в completedIssues.
  */
-function evidenceCards(s: SprintReportDetail) {
-  const ev = activeEvidence(s.sprintId);
-  if (!ev) return [];
+function evidenceCards(s: SprintReportDetail, issues: readonly EvidenceIssue[]) {
   const pool = new Map<string, SprintReportIssue>();
   for (const i of [
     ...s.completedIssues,
@@ -610,13 +621,14 @@ function evidenceCards(s: SprintReportDetail) {
   ]) {
     if (!pool.has(i.key)) pool.set(i.key, i);
   }
-  return ev.issues.map((e) => ({ ...e, issue: pool.get(e.key) ?? null }));
+  return issues.map((e) => ({ ...e, issue: pool.get(e.key) ?? null }));
 }
 
-/** Подпись вклада задачи в метрику: для переоценки «было 3, стало 8 SP (+5)», иначе просто SP. */
+/** Подпись вклада задачи: для переоценки «было 3, стало 8 SP (+5)» или «(-3)», иначе просто SP. */
 function contribution(e: { points: number; from?: number | null; to?: number }): string {
   if (typeof e.to === 'number' && typeof e.from === 'number') {
-    return `было ${fmtNum(e.from)}, стало ${fmtNum(e.to)} SP (+${fmtNum(e.points)})`;
+    const sign = e.to < e.from ? '-' : '+';
+    return `было ${fmtNum(e.from)}, стало ${fmtNum(e.to)} SP (${sign}${fmtNum(e.points)})`;
   }
   return `${fmtNum(e.points)} SP`;
 }
@@ -1305,66 +1317,74 @@ function capLabel(issue: SprintReportIssue): string | null {
                     :style="toneOf(evidenceLevel(activeEvidence(s.sprintId)!.result), 12)"
                   >
                     <div
-                      class="mb-2 flex flex-wrap items-baseline gap-x-2 text-xs font-medium text-slate-700 dark:text-slate-200"
+                      v-for="(g, gi) in activeEvidence(s.sprintId)!.groups"
+                      :key="g.title"
+                      :class="gi > 0 ? 'mt-3' : ''"
                     >
-                      <span>{{ RULE_LABEL[activeEvidence(s.sprintId)!.rule] }}</span>
-                      <span class="font-normal text-slate-500 dark:text-slate-400">
-                        {{ activeEvidence(s.sprintId)!.issues.length }} зад. ·
-                        {{ fmtNum(activeEvidence(s.sprintId)!.points) }} SP
-                        <template v-if="activeEvidence(s.sprintId)!.result.value !== null">
-                          · {{ evidencePct(activeEvidence(s.sprintId)!.result) }}
-                        </template>
-                      </span>
-                      <button
-                        type="button"
-                        class="ml-auto text-[11px] font-normal text-indigo-600 hover:underline dark:text-indigo-400"
-                        @click="onRuleClick(s.sprintId, activeEvidence(s.sprintId)!.rule)"
+                      <div
+                        class="mb-2 flex flex-wrap items-baseline gap-x-2 text-xs font-medium text-slate-700 dark:text-slate-200"
                       >
-                        × закрыть
-                      </button>
-                    </div>
-
-                    <ul class="grid gap-1.5 sm:grid-cols-2">
-                      <li
-                        v-for="e in evidenceCards(s)"
-                        :key="e.key"
-                        class="rounded-md border border-slate-200 bg-white px-2.5 py-2 dark:border-slate-700 dark:bg-slate-900"
-                      >
-                        <div class="flex items-baseline gap-2">
-                          <a
-                            :href="`${jiraBase}/browse/${e.key}`"
-                            target="_blank"
-                            rel="noopener"
-                            class="font-mono text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-                          >
-                            {{ e.key }}
-                          </a>
-                          <span
-                            class="ml-auto whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200"
-                          >
-                            {{ contribution(e) }}
-                          </span>
-                        </div>
-                        <div class="mt-0.5 text-xs leading-snug text-slate-600 dark:text-slate-300">
-                          {{ e.issue?.summary || '-' }}
-                        </div>
-                        <div
-                          v-if="e.issue"
-                          class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400"
+                        <span>{{ g.title }}</span>
+                        <span class="font-normal text-slate-500 dark:text-slate-400">
+                          {{ g.issues.length }} зад. · {{ fmtNum(g.points) }} SP
+                          <template v-if="g.share !== null">
+                            · {{ formatShare(g.share) }}
+                          </template>
+                        </span>
+                        <button
+                          v-if="gi === 0"
+                          type="button"
+                          class="ml-auto text-[11px] font-normal text-indigo-600 hover:underline dark:text-indigo-400"
+                          @click="onRuleClick(s.sprintId, activeEvidence(s.sprintId)!.rule)"
                         >
-                          <span>{{ e.issue.type }}</span>
-                          <span
-                            class="rounded px-1 py-0.5 font-medium"
-                            :class="statusTone(e.issue.status)"
+                          × закрыть
+                        </button>
+                      </div>
+
+                      <ul class="grid gap-1.5 sm:grid-cols-2">
+                        <li
+                          v-for="e in evidenceCards(s, g.issues)"
+                          :key="e.key"
+                          class="rounded-md border border-slate-200 bg-white px-2.5 py-2 dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <div class="flex items-baseline gap-2">
+                            <a
+                              :href="`${jiraBase}/browse/${e.key}`"
+                              target="_blank"
+                              rel="noopener"
+                              class="font-mono text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                            >
+                              {{ e.key }}
+                            </a>
+                            <span
+                              class="ml-auto whitespace-nowrap font-mono text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200"
+                            >
+                              {{ contribution(e) }}
+                            </span>
+                          </div>
+                          <div
+                            class="mt-0.5 text-xs leading-snug text-slate-600 dark:text-slate-300"
                           >
-                            {{ e.issue.status }}
-                          </span>
-                          <span v-if="capLabel(e.issue)" class="font-mono text-violet-500">
-                            {{ capLabel(e.issue) }}
-                          </span>
-                        </div>
-                      </li>
-                    </ul>
+                            {{ e.issue?.summary || '-' }}
+                          </div>
+                          <div
+                            v-if="e.issue"
+                            class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400"
+                          >
+                            <span>{{ e.issue.type }}</span>
+                            <span
+                              class="rounded px-1 py-0.5 font-medium"
+                              :class="statusTone(e.issue.status)"
+                            >
+                              {{ e.issue.status }}
+                            </span>
+                            <span v-if="capLabel(e.issue)" class="font-mono text-violet-500">
+                              {{ capLabel(e.issue) }}
+                            </span>
+                          </div>
+                        </li>
+                      </ul>
+                    </div>
                   </div>
 
                   <!-- Раскрытый список задач -->
