@@ -110,7 +110,7 @@ export interface GhSprintReportDto {
   contents: {
     completedIssuesEstimateSum: GhEstimateSum; // completed SP на закрытии (current) — green bar Jira
     completedIssuesInitialEstimateSum?: GhEstimateSum; // completed SP на старте (initial) — оценка при коммите
-    allIssuesEstimateSum?: GhEstimateSum; // весь объём (committed)
+    allIssuesEstimateSum?: GhEstimateSum; // НЕ использовать: добавленные после старта входят дважды
     completedIssues?: GhReportIssue[]; // Done-задачи — для факта по CAP-бакетам
     issuesNotCompletedInCurrentSprint?: GhReportIssue[]; // взятые, но не Done — для плана
     /** Carryover в SP одним числом — Jira считает сам (раньше суммировали по задачам вручную). */

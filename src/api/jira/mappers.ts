@@ -127,7 +127,6 @@ export function mapSprintReportDetail(dto: GhSprintReportDto): SprintReportDetai
     completedPoints: sumPoints(c.completedIssuesEstimateSum),
     completedInitialPoints: sumPoints(c.completedIssuesInitialEstimateSum),
     notCompletedPoints: sumPoints(c.issuesNotCompletedEstimateSum),
-    allPoints: sumPoints(c.allIssuesEstimateSum),
     completedIssues: (c.completedIssues ?? []).map(mapReportIssue),
     notCompletedIssues: (c.issuesNotCompletedInCurrentSprint ?? []).map(mapReportIssue),
     puntedIssues: (c.puntedIssues ?? []).map(mapReportIssue),

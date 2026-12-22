@@ -39,13 +39,14 @@ export interface SprintReportDetail {
   completedInitialPoints: number;
   /** SP взятых, но не завершённых (carryover) — из issuesNotCompletedEstimateSum. */
   notCompletedPoints: number;
-  /** Весь объём спринта в SP (allIssuesEstimateSum) — знаменатель для scope-метрик. */
-  allPoints: number;
   completedIssues: SprintReportIssue[];
   notCompletedIssues: SprintReportIssue[];
   /** Задачи, выброшенные из спринта после старта. Пусто ≠ отсутствие данных (см. hasPuntedData). */
   puntedIssues: SprintReportIssue[];
-  /** Взяты в этот спринт, но закрыты в другом (справочно, в carryover НЕ входят). */
+  /**
+   * «Выполненные вне рамок спринта»: закрыты или отменены до его старта либо в другом спринте.
+   * Во «взяли», «закрыли», перенос и переоценку НЕ входят.
+   */
   completedInAnotherSprintIssues: SprintReportIssue[];
   /**
    * Ключи задач, добавленных в спринт ПОСЛЕ старта. Множество, а не массив — нужен

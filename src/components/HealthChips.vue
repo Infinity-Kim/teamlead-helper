@@ -79,9 +79,18 @@ function describe(r: RuleResult): string {
     case 'carryover':
       return `Перенос: не закрыли ${sp} SP в ${n} задачах, это ${pct(r.value!)} объёма спринта к концу.`;
     case 'reestimate':
-      return `Переоценка: оценки задач со старта выросли на ${sp} SP, это ${pct(r.value!)}. Снижение оценок не вычитаем.`;
+      return [
+        sp > 0
+          ? `Переоценка: оценки взятых задач выросли на ${sp} SP, это ${pct(r.value!)} от взятого на старте.`
+          : 'Переоценка: оценки взятых задач не росли.',
+        r.decrease?.points
+          ? `Снизились на ${r.decrease.points} SP, это ${pct(r.decrease.share)}. На цвет влияет только рост.`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
     case 'scope-added':
-      return `Добавлено: после старта докинули ${sp} SP в ${n} задачах, это ${pct(r.value!)} от остального объёма.`;
+      return `Добавлено: после старта докинули ${sp} SP в ${n} задачах, это ${pct(r.value!)} от взятого на старте.`;
     case 'punted':
       return n === 0
         ? 'Выброшено: после старта из спринта ничего не убирали.'
@@ -89,11 +98,19 @@ function describe(r: RuleResult): string {
   }
 }
 
-/** Компактное значение на чипе: у скорости «-12%» - закрыли меньше обычного, «+12%» - больше. */
+/**
+ * Компактное значение на чипе: у скорости «-12%» - закрыли меньше обычного, «+12%» - больше;
+ * у переоценки «+8% / -4%» - рост и снижение оценок.
+ */
 function display(r: RuleResult): string {
   if (r.value === null) return '-';
   const pct = Math.round(Math.abs(r.value) * 100);
   if (r.rule === 'velocity-drop') return `${r.value > 0 ? '-' : '+'}${pct}%`;
+  if (r.rule === 'reestimate') {
+    const down = Math.round((r.decrease?.share ?? 0) * 100);
+    const up = pct > 0 ? `+${pct}%` : '0%';
+    return down > 0 ? `${up} / -${down}%` : up;
+  }
   return `${pct}%`;
 }
 
@@ -109,7 +126,8 @@ function tone(status: RuleStatus): { class: string; style?: ReturnType<typeof le
 
 /** Правила без данных кликать незачем — раскрывать нечего. */
 const clickable = (r: RuleResult) =>
-  isEvaluated(r.status) && (r.evidence?.issueKeys.length ?? 0) > 0;
+  isEvaluated(r.status) &&
+  (r.evidence?.issueKeys.length ?? 0) + (r.decrease?.issueKeys.length ?? 0) > 0;
 
 const chips = computed(() => props.results);
 </script>

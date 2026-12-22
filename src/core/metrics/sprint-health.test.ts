@@ -170,11 +170,50 @@ describe('ruleReestimate', () => {
     expect(ruleReestimate(s, T).status).toBe('no-data');
   });
 
-  it('снижение оценки не засчитывается как рост', () => {
+  it('снижение отдаётся отдельно и не влияет ни на процент, ни на цвет (кейс PL-5376)', () => {
+    const s = sprint({
+      sprintId: 1,
+      completedIssues: [issue('PL-5376', 5, [], 8), issue('UP', 7, [], 5), issue('SAME', 87)],
+    });
+    const r = ruleReestimate(s, T);
+    expect(r.value).toBe(0.02); // рост 2 при базе 100, снижение 3 не вычтено и не прибавлено
+    expect(r.status).toBe('ok');
+    expect(r.evidence?.issueKeys).toEqual(['UP']);
+    expect(r.decrease).toEqual({
+      share: 0.03,
+      points: 3,
+      issueKeys: ['PL-5376'],
+      issues: [{ key: 'PL-5376', points: 3, from: 8, to: 5 }],
+    });
+  });
+
+  it('даже большое снижение оставляет правило зелёным', () => {
     const s = sprint({ sprintId: 1, completedIssues: [issue('A', 3, [], 8)] });
     const r = ruleReestimate(s, T);
     expect(r.value).toBe(0);
     expect(r.status).toBe('ok');
+    expect(r.decrease?.share).toBe(0.625);
+  });
+
+  it('снижений не было → пустой список, а не отсутствие поля', () => {
+    const s = sprint({ sprintId: 1, completedIssues: [issue('A', 5)] });
+    expect(ruleReestimate(s, T).decrease).toEqual({
+      share: 0,
+      points: 0,
+      issueKeys: [],
+      issues: [],
+    });
+  });
+
+  it('задача вне рамок спринта не входит ни в снижение, ни в базу (кейс ELCAS-14133)', () => {
+    const s = sprint({
+      sprintId: 1,
+      completedIssues: [issue('A', 11, [], 10)],
+      completedInAnotherSprintIssues: [issue('ELCAS-14133', 0, [], 2)],
+    });
+    const r = ruleReestimate(s, T);
+    expect(r.value).toBe(0.1); // 1 / 10, а не 1 / 12
+    expect(r.decrease?.issueKeys).toEqual([]);
   });
 });
 
@@ -184,10 +223,9 @@ describe('ruleScopeAdded', () => {
       sprintId: 1,
       completedIssues: [issue('A', 80), issue('NEW', 20)],
       addedIssueKeys: new Set(['NEW']),
-      allPoints: 100,
     });
     const r = ruleScopeAdded(s, T);
-    expect(r.value).toBe(0.25); // 20 / (100−20)
+    expect(r.value).toBe(0.25); // 20 / 80
     expect(r.status).toBe('crit'); // выше второго порога 20%
     expect(r.evidence?.issueKeys).toEqual(['NEW']);
   });
@@ -198,9 +236,17 @@ describe('ruleScopeAdded', () => {
       completedIssues: [issue('A', 90)],
       puntedIssues: [issue('NEW', 10)],
       addedIssueKeys: new Set(['NEW']),
-      allPoints: 100,
     });
     expect(ruleScopeAdded(s, T).evidence?.issueKeys).toEqual(['NEW']);
+  });
+
+  it('база - оценки на старте: рост оценок по ходу её не увеличивает', () => {
+    const s = sprint({
+      sprintId: 1,
+      completedIssues: [issue('A', 100, [], 50), issue('NEW', 10, [], null)],
+      addedIssueKeys: new Set(['NEW']),
+    });
+    expect(ruleScopeAdded(s, T).value).toBe(0.2); // 10 / 50, а не 10 / 100
   });
 
   it('отсутствие данных Jira → no-data, а не ok', () => {
@@ -209,7 +255,7 @@ describe('ruleScopeAdded', () => {
   });
 
   it('ничего не добавляли → 0%, ok', () => {
-    const s = sprint({ sprintId: 1, completedIssues: [issue('A', 10)], allPoints: 10 });
+    const s = sprint({ sprintId: 1, completedIssues: [issue('A', 10)] });
     const r = ruleScopeAdded(s, T);
     expect(r.value).toBe(0);
     expect(r.status).toBe('ok');

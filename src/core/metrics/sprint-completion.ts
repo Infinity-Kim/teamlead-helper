@@ -9,7 +9,10 @@ import type { SprintReportDetail } from '@/core/domain';
  *
  *  - взяли (start) = оценки НА СТАРТЕ задач, которые были в спринте к старту (Jira Velocity
  *    Chart «Commitment»): добавленные после старта исключены, выброшенные по ходу — входят,
- *    их обещали. Задача без оценки на старте даёт 0 — базы у неё не было;
+ *    их обещали. Задача без оценки на старте даёт 0 — базы у неё не было. Задачи «вне рамок
+ *    спринта» (issuesCompletedInAnotherSprint) не входят, как и в Velocity Chart: их закрыли
+ *    или отменили до старта либо в другом спринте. Пример: ELCAS-14133 отменили за 33 минуты
+ *    до старта ELCAS-26.11.2, у Jira взято 89 SP, с ней выходило 91;
  *  - стало (final) = закрытое + переехавшее к концу спринта (та же база, что у правила переноса);
  *  - закрыли = completed SP (green bar Jira).
  */
@@ -32,12 +35,9 @@ const pts = (p: number | null) => (typeof p === 'number' && p > 0 ? p : 0);
 const round1 = (n: number) => +n.toFixed(1);
 
 export function sprintCompletion(s: SprintReportDetail): SprintCompletion {
-  const atStart = [
-    ...s.completedIssues,
-    ...s.notCompletedIssues,
-    ...s.puntedIssues,
-    ...s.completedInAnotherSprintIssues,
-  ].filter((i) => !s.addedIssueKeys.has(i.key));
+  const atStart = [...s.completedIssues, ...s.notCompletedIssues, ...s.puntedIssues].filter(
+    (i) => !s.addedIssueKeys.has(i.key),
+  );
   // Одна задача может встретиться в двух массивах — считаем её оценку один раз.
   const seen = new Set<string>();
   let start = 0;
