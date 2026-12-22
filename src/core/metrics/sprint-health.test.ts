@@ -195,6 +195,17 @@ describe('ruleReestimate', () => {
     expect(r.decrease?.share).toBe(0.625);
   });
 
+  it('задача в двух списках отчёта считается один раз', () => {
+    const s = sprint({
+      sprintId: 1,
+      completedIssues: [issue('A', 8, [], 5), issue('B', 5)],
+      puntedIssues: [issue('A', 8, [], 5)],
+    });
+    const r = ruleReestimate(s, T);
+    expect(r.value).toBe(0.3); // 3 / 10
+    expect(r.evidence?.issueKeys).toEqual(['A']);
+  });
+
   it('снижений не было → пустой список, а не отсутствие поля', () => {
     const s = sprint({ sprintId: 1, completedIssues: [issue('A', 5)] });
     expect(ruleReestimate(s, T).decrease).toEqual({
@@ -238,6 +249,18 @@ describe('ruleScopeAdded', () => {
       addedIssueKeys: new Set(['NEW']),
     });
     expect(ruleScopeAdded(s, T).evidence?.issueKeys).toEqual(['NEW']);
+  });
+
+  it('добавленная задача в двух списках отчёта считается один раз', () => {
+    const s = sprint({
+      sprintId: 1,
+      completedIssues: [issue('B', 50), issue('NEW', 5, [], null)],
+      puntedIssues: [issue('NEW', 5, [], null)],
+      addedIssueKeys: new Set(['NEW']),
+    });
+    const r = ruleScopeAdded(s, T);
+    expect(r.value).toBe(0.1); // 5 / 50
+    expect(r.evidence?.issueKeys).toEqual(['NEW']);
   });
 
   it('база - оценки на старте: рост оценок по ходу её не увеличивает', () => {

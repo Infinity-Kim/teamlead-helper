@@ -26,7 +26,7 @@
 
 1. **Избыточный объём запросов.** `getBoardSprintReportsSince` (`api/jira/index.ts:293`)
    вызывает `fetchRecentSprintReports` с `limit = Number.MAX_SAFE_INTEGER` и
-   фильтрует по дате `SINCE_ISO` уже *после* загрузки. Замерено на живом API
+   фильтрует по дате `SINCE_ISO` уже _после_ загрузки. Замерено на живом API
    2026-07-27: у доски 80 (ELCAS) **83 закрытых спринта** — значит страница делает
    83 запроса `sprintreport` ради ~12 нужных.
 2. **Кеш отбрасывает частичные данные.** `App.vue:186` пишет в persist-кеш только
@@ -133,9 +133,9 @@ cookie-сессию открытой вкладки Jira, в расчёте на
 считается **per-tenant и per-resource-path**, а не на пользователя и не на способ
 аутентификации:
 
-> *"It is enforced per tenant and per API/resource path"*
-> *"The burst limit is independent of the number of users in the tenant; adding
-> more users does not increase this per second allowance."*
+> _"It is enforced per tenant and per API/resource path"_
+> _"The burst limit is independent of the number of users in the tenant; adding
+> more users does not increase this per second allowance."_
 > — [developer.atlassian.com/cloud/jira/platform/rate-limiting/](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/)
 
 Следствия:
@@ -146,8 +146,8 @@ cookie-сессию открытой вкладки Jira, в расчёте на
   открытый у коллег. Наша доля запросов — единственное, чем мы управляем.
 
 Единственного официального утверждения про типы аутентификации —
-*"API token-based traffic is not affected by this change, and will continue to be
-governed by existing burst rate limits"* — недостаточно: оно про неприменение новой
+_"API token-based traffic is not affected by this change, and will continue to be
+governed by existing burst rate limits"_ — недостаточно: оно про неприменение новой
 points-модели к токенам, а не про послабления для браузера.
 
 **Вывод:** слой 3 не реализуем. Задача решается исключительно сокращением числа
@@ -212,14 +212,14 @@ puntedIssuesInitialEstimateSum                    object
 
 Добавляются в `api/jira/dto.ts` (`GhSprintReportDto.contents`):
 
-| Поле | Тип | Статус |
-|---|---|---|
-| `puntedIssues?: GhReportIssue[]` | массив | ✅ подтверждено |
-| `puntedIssuesEstimateSum?: GhEstimateSum` | `{value?, text}` | ✅ подтверждено |
+| Поле                                                   | Тип                | Статус          |
+| ------------------------------------------------------ | ------------------ | --------------- |
+| `puntedIssues?: GhReportIssue[]`                       | массив             | ✅ подтверждено |
+| `puntedIssuesEstimateSum?: GhEstimateSum`              | `{value?, text}`   | ✅ подтверждено |
 | `issueKeysAddedDuringSprint?: Record<string, boolean>` | **объект-словарь** | ✅ подтверждено |
-| `issuesNotCompletedEstimateSum?: GhEstimateSum` | `{value?, text}` | ✅ подтверждено |
-| `issuesNotCompletedInitialEstimateSum?: GhEstimateSum` | `{value?, text}` | ✅ подтверждено |
-| `issuesCompletedInAnotherSprint?: GhReportIssue[]` | массив | ✅ подтверждено |
+| `issuesNotCompletedEstimateSum?: GhEstimateSum`        | `{value?, text}`   | ✅ подтверждено |
+| `issuesNotCompletedInitialEstimateSum?: GhEstimateSum` | `{value?, text}`   | ✅ подтверждено |
+| `issuesCompletedInAnotherSprint?: GhReportIssue[]`     | массив             | ✅ подтверждено |
 
 ### Три ловушки, найденные замером
 
@@ -241,12 +241,12 @@ puntedIssuesInitialEstimateSum                    object
 ### Замер по 5 последним спринтам ELCAS
 
 | Спринт | added | completed curr/init | carryover SP | punted |
-|---|---|---|---|---|
-| 26.5.1 | 4 | 94 / 87 (+8%) | 8 | 0 |
-| 26.5.2 | **9** | 89 / 65 (**+37%**) | **25** | 0 |
-| 26.6.1 | 1 | 68 / 62 (+10%) | 21 | 0 |
-| 26.6.2 | 3 | 79 / 74 (+7%) | 12 | 0 |
-| 26.7.1 | 1 | 66 / 64 (+3%) | 22 | 0 |
+| ------ | ----- | ------------------- | ------------ | ------ |
+| 26.5.1 | 4     | 94 / 87 (+8%)       | 8            | 0      |
+| 26.5.2 | **9** | 89 / 65 (**+37%**)  | **25**       | 0      |
+| 26.6.1 | 1     | 68 / 62 (+10%)      | 21           | 0      |
+| 26.6.2 | 3     | 79 / 74 (+7%)       | 12           | 0      |
+| 26.7.1 | 1     | 66 / 64 (+3%)       | 22           | 0      |
 
 Метрики работоспособны и сразу выделяют аномалию: 26.5.2 (9 вбросов, +37% роста
 оценок, 25 SP переноса) нарушает три правила из пяти. Пороги 10%/20% его ловят.
@@ -319,14 +319,18 @@ interface RuleResult {
 **Формула:** сумма `(current − initial)` **по задачам, исключая добавленные после
 старта**, делённая на `completedInitial`.
 
+> **Изменено 22.12.2026.** В процент и цвет идёт только рост. Снижение показываем рядом
+> (`+8% / -4%`), на цвет оно не влияет. База - «взяли»: оценки на старте задач, взятых на
+> старте. Задачи из `issuesCompletedInAnotherSprint` не участвуют.
+
 **Почему не по суммам-агрегатам.** Замер вскрыл двойной счёт: в спринте 9465
 разница `completedIssuesEstimateSum − completedIssuesInitialEstimateSum` = 66 − 64 =
 2 SP, и складывается она из двух задач:
 
-| Задача | initial | current | природа |
-|---|---|---|---|
-| `ELCAS-12441` | 1 | 2 | настоящая переоценка |
-| `ELCAS-12646` | **null** | 1 | **добавлена после старта** (есть в `issueKeysAddedDuringSprint`) |
+| Задача        | initial  | current | природа                                                          |
+| ------------- | -------- | ------- | ---------------------------------------------------------------- |
+| `ELCAS-12441` | 1        | 2       | настоящая переоценка                                             |
+| `ELCAS-12646` | **null** | 1       | **добавлена после старта** (есть в `issueKeysAddedDuringSprint`) |
 
 Задача, добавленная в спринт по ходу, не имеет оценки «на старте», поэтому вся её
 оценка попадает в разницу сумм и выглядит как переоценка. Без исключения таких задач
@@ -346,6 +350,9 @@ interface RuleResult {
 
 **Формула:** сумма `current` SP задач, чьи ключи есть в `issueKeysAddedDuringSprint`,
 делённая на объём на старте (`allIssuesEstimateSum` минус сумма добавленных).
+
+> **Изменено 22.12.2026.** База - «взяли», как в Velocity Chart. `allIssuesEstimateSum` не
+> использовать: добавленные после старта задачи входят туда дважды, и доля получалась заниженной.
 
 Задачи ищутся во **всех** массивах (`completedIssues`,
 `issuesNotCompletedInCurrentSprint`, `puntedIssues`,
@@ -372,13 +379,13 @@ interface RuleResult {
 Новый ключ хранилища:
 
 ```ts
-sync:sprintHealthThresholds = {
-  velocityDropPct: 10,   // просадка от медианы 6 спринтов
-  carryoverPct:    20,   // доля переноса
-  reestimatePct:   10,   // рост оценок взятых задач
-  scopeAddedPct:   10,   // добавлено после старта
-  puntedCount:     0,    // выброшено задач
-}
+sync: sprintHealthThresholds = {
+  velocityDropPct: 10, // просадка от медианы 6 спринтов
+  carryoverPct: 20, // доля переноса
+  reestimatePct: 10, // рост оценок взятых задач
+  scopeAddedPct: 10, // добавлено после старта
+  puntedCount: 0, // выброшено задач
+};
 ```
 
 Редактируются в `entrypoints/options`. Дефолты — ровно из формулировки задачи.
@@ -419,9 +426,9 @@ ELCAS-26.6.1  [▓▓▓▓░░░]  68 SP  ↓12%  carry 24%  +15%  +8%  −2
 **Сводка сверху**, рядом с velocity: по каждому правилу — сколько из последних 6
 спринтов вне нормы, со спарклайном тренда. Компонент `Sparkline.vue` уже есть.
 
-**Цвета: зелёный / янтарный, без красного.** *(Пересмотрено в v0.6.0, issue #18: одного
+**Цвета: зелёный / янтарный, без красного.** _(Пересмотрено в v0.6.0, issue #18: одного
 уровня не хватало — 11% и 60% переноса выглядели одинаково. Теперь зелёный / жёлтый /
-красный по двум настраиваемым порогам; исходное обоснование ниже оставлено для истории.)* Это планировочный инструмент, а не
+красный по двум настраиваемым порогам; исходное обоснование ниже оставлено для истории.)_ Это планировочный инструмент, а не
 светофор соответствия. Красный провоцирует защитную реакцию и подталкивает команду
 играть с цифрами (дробить задачи, не заводить carryover явно) вместо обсуждения
 причин. Направление на планирование, а не на KPI-отчётность, зафиксировано ранее как
@@ -457,19 +464,19 @@ ELCAS-26.6.1  [▓▓▓▓░░░]  68 SP  ↓12%  carry 24%  +15%  +8%  −2
 
 # Границы модулей
 
-| Модуль | Изменение |
-|---|---|
-| `api/jira/endpoints.ts` | +`boardSprints` (Agile API); удалить `sprintQuery` |
-| `api/jira/dto.ts` | +`AgileSprintPageDto`; +6 полей `GhSprintReportDto.contents` |
-| `api/jira/mappers.ts` | маппинг новых полей в domain, разбор словаря `issueKeysAddedDuringSprint` |
-| `api/jira/client.ts` | адаптивный ограничитель конкурентности |
-| `api/jira/index.ts` | пагинация Agile API по `isLast`, фильтр `originBoardId`, кеш-осведомлённая загрузка |
-| `core/domain/sprint-report.ts` | `SprintReportDetail` += `puntedIssues`, `addedIssueKeys`, `carryoverPoints`, `completedInAnotherSprint` |
-| `core/metrics/sprint-health.ts` | **новый** — пять правил, чистые функции |
-| `shared/storage/items.ts` | `sprintReportCache`, `sprintListCache`, `sprintHealthThresholds` |
-| `components/HealthChips.vue` | **новый** — чипы правил |
-| `entrypoints/options/App.vue` | редактор порогов |
-| `entrypoints/sprint-report/App.vue` | только композиция |
+| Модуль                              | Изменение                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `api/jira/endpoints.ts`             | +`boardSprints` (Agile API); удалить `sprintQuery`                                                      |
+| `api/jira/dto.ts`                   | +`AgileSprintPageDto`; +6 полей `GhSprintReportDto.contents`                                            |
+| `api/jira/mappers.ts`               | маппинг новых полей в domain, разбор словаря `issueKeysAddedDuringSprint`                               |
+| `api/jira/client.ts`                | адаптивный ограничитель конкурентности                                                                  |
+| `api/jira/index.ts`                 | пагинация Agile API по `isLast`, фильтр `originBoardId`, кеш-осведомлённая загрузка                     |
+| `core/domain/sprint-report.ts`      | `SprintReportDetail` += `puntedIssues`, `addedIssueKeys`, `carryoverPoints`, `completedInAnotherSprint` |
+| `core/metrics/sprint-health.ts`     | **новый** — пять правил, чистые функции                                                                 |
+| `shared/storage/items.ts`           | `sprintReportCache`, `sprintListCache`, `sprintHealthThresholds`                                        |
+| `components/HealthChips.vue`        | **новый** — чипы правил                                                                                 |
+| `entrypoints/options/App.vue`       | редактор порогов                                                                                        |
+| `entrypoints/sprint-report/App.vue` | только композиция                                                                                       |
 
 Слой 3 отклонён, поэтому `shared/messaging/protocol.ts`, `entrypoints/background.ts`
 и `entrypoints/jira.content/index.ts` **не затрагиваются**.
@@ -481,7 +488,7 @@ ELCAS-26.6.1  [▓▓▓▓░░░]  68 SP  ↓12%  carry 24%  +15%  +8%  −2
 
 `sprintreport` — **приватный недокументированный API**. Формального deprecation-
 документа Atlassian нет, но нет и гарантий: официальная позиция в тредах —
-*"for internal use only, the documentation is no longer maintained"*.
+_"for internal use only, the documentation is no longer maintained"_.
 
 **Почему уйти нельзя.** Данные для правил 4 и 5 в публичном API отсутствуют:
 
@@ -489,7 +496,7 @@ ELCAS-26.6.1  [▓▓▓▓░░░]  68 SP  ↓12%  carry 24%  +15%  +8%  −2
 - `/rest/agile/1.0/sprint/{id}/issue` отдаёт **текущий** состав спринта —
   выброшенные задачи оттуда невосстановимы;
 - оператора `sprint WAS` в JQL нет: запрос [JRACLOUD-75868](https://jira.atlassian.com/browse/JRACLOUD-75868)
-  *«JQL search for issues added and removed from a sprint»* открыт с 2018 года,
+  _«JQL search for issues added and removed from a sprint»_ открыт с 2018 года,
   1492 голоса, статус «Gathering Interest».
 
 Единственная альтернатива — `expand=changelog` по каждой задаче с ручным разбором

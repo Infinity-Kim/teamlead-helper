@@ -304,14 +304,20 @@ export function ruleCarryover(sprint: SprintReportDetail, t: HealthThresholds): 
   };
 }
 
+/** Задача может встретиться в двух списках отчёта — считаем её один раз, как в sprintCompletion. */
+function uniqueByKey(issues: readonly SprintReportIssue[]): SprintReportIssue[] {
+  const seen = new Set<string>();
+  return issues.filter((i) => !seen.has(i.key) && seen.add(i.key));
+}
+
 /** Задачи спринта во всех четырёх массивах — добавленная задача может оказаться в любом. */
 function allIssues(sprint: SprintReportDetail): SprintReportIssue[] {
-  return [
+  return uniqueByKey([
     ...sprint.completedIssues,
     ...sprint.notCompletedIssues,
     ...sprint.puntedIssues,
     ...sprint.completedInAnotherSprintIssues,
-  ];
+  ]);
 }
 
 /**
@@ -340,7 +346,11 @@ export function ruleReestimate(sprint: SprintReportDetail, t: HealthThresholds):
   const grown: EvidenceIssue[] = [];
   const reduced: EvidenceIssue[] = [];
 
-  const taken = [...sprint.completedIssues, ...sprint.notCompletedIssues, ...sprint.puntedIssues];
+  const taken = uniqueByKey([
+    ...sprint.completedIssues,
+    ...sprint.notCompletedIssues,
+    ...sprint.puntedIssues,
+  ]);
   for (const issue of taken) {
     if (sprint.addedIssueKeys.has(issue.key)) continue; // добавлена после старта → правило 4
     if (issue.initialPoints === null) continue; // не было оценки на старте → база отсутствует

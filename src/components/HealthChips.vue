@@ -8,6 +8,7 @@ import {
   type RuleResult,
   type RuleStatus,
 } from '@/core/metrics';
+import { formatShare } from './format-share';
 import { levelStyle } from './health-tone';
 
 /**
@@ -56,7 +57,7 @@ function hint(r: RuleResult): string {
 }
 
 function describe(r: RuleResult): string {
-  const pct = (v: number) => `${(v * 100).toFixed(0)}%`;
+  const pct = formatShare;
   const sp = r.evidence?.points ?? 0;
   const n = r.evidence?.issueKeys.length ?? 0;
   const name = LABEL[r.rule][0]!.toUpperCase() + LABEL[r.rule].slice(1);
@@ -64,7 +65,7 @@ function describe(r: RuleResult): string {
     case 'insufficient-history':
       return `${name}: не с чем сравнить, нужно 6 закрытых спринтов до этого.`;
     case 'no-data':
-      return `${name}: Jira не отдала данные.`;
+      return `${name}: не посчитать, Jira не отдала данные или на старте не было оценок.`;
     default:
       break;
   }
@@ -104,14 +105,14 @@ function describe(r: RuleResult): string {
  */
 function display(r: RuleResult): string {
   if (r.value === null) return '-';
-  const pct = Math.round(Math.abs(r.value) * 100);
-  if (r.rule === 'velocity-drop') return `${r.value > 0 ? '-' : '+'}${pct}%`;
+  const pct = formatShare(r.value);
+  if (r.rule === 'velocity-drop') return `${r.value > 0 ? '-' : '+'}${pct}`;
   if (r.rule === 'reestimate') {
-    const down = Math.round((r.decrease?.share ?? 0) * 100);
-    const up = pct > 0 ? `+${pct}%` : '0%';
-    return down > 0 ? `${up} / -${down}%` : up;
+    const down = r.decrease?.share ?? 0;
+    const up = r.value > 0 ? `+${pct}` : pct;
+    return down > 0 ? `${up} / -${formatShare(down)}` : up;
   }
-  return `${pct}%`;
+  return pct;
 }
 
 /** Серый для правил без оценки — чтобы «данных нет» не читалось как «всё хорошо». */

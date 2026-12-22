@@ -63,6 +63,7 @@ import {
 import { BUCKET_COLORS } from '@/components/ads-tokens';
 import HealthChips from '@/components/HealthChips.vue';
 import PlanExplain from '@/components/PlanExplain.vue';
+import { formatShare } from '@/components/format-share';
 import { levelStyle, type HealthLevel } from '@/components/health-tone';
 
 /** Окно для average velocity. */
@@ -604,11 +605,6 @@ function activeEvidence(sid: number) {
 /** Уровень правила для подсветки блока задач (правило без оценки сюда не попадает). */
 function evidenceLevel(r: RuleResult): HealthLevel {
   return r.status === 'crit' || r.status === 'warn' ? r.status : 'ok';
-}
-
-/** Доля группы в процентах для подписи раскрытого списка; пороги - в настройках. */
-function evidencePct(share: number): string {
-  return `${Math.round(Math.abs(share) * 100)}%`;
 }
 
 /**
@@ -1332,7 +1328,7 @@ function capLabel(issue: SprintReportIssue): string | null {
                         <span class="font-normal text-slate-500 dark:text-slate-400">
                           {{ g.issues.length }} зад. · {{ fmtNum(g.points) }} SP
                           <template v-if="g.share !== null">
-                            · {{ evidencePct(g.share) }}
+                            · {{ formatShare(g.share) }}
                           </template>
                         </span>
                         <button
